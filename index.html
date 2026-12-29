@@ -2,8 +2,19 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ev Bütçesi - Sesli & Otomatik Kayıtlı</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Ev Bütçesi - Sesli & Bulut Eşitlemeli</title>
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ev Bütçesi">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="manifest" href="manifest.json">
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+    }
+  </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
@@ -38,7 +49,17 @@
       gap: 10px;
       box-shadow: 0 2px 6px rgba(0,0,0,0.12);
     }
-    header h1 { margin: 0; font-size: 1.25rem; }
+    header h1 { margin: 0; font-size: 1.2rem; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .sync-badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.22);
+      color: #fff;
+    }
+    .sync-badge.on { background: #ccfbf1; color: #0f766e; }
+    .sync-badge.err { background: #fee2e2; color: #b91c1c; }
     .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .btn {
       border: none;
@@ -208,21 +229,25 @@
       font-size: 0.85rem;
       color: var(--muted);
       margin-top: 6px;
+      margin-bottom: 10px;
     }
   </style>
 </head>
 <body>
   <header>
-    <h1>Ev Bütçesi — Sesli & Otomatik Kayıtlı</h1>
+    <h1>
+      <span>Ev Bütçesi — Sesli & Bulut</span>
+      <span class="sync-badge" id="syncBadge">Bulut: Bağlanıyor...</span>
+    </h1>
     <div class="header-actions">
       <button class="btn btn-warning" id="btnVoiceCmd" type="button">🎤 Sesli Komut</button>
       <button class="btn btn-light" id="btnReadSummary" type="button">🔊 Özeti Oku</button>
-      <button class="btn btn-light" id="btnToggleView" type="button">📊 Excel / Kart Görünümü</button>
-      <button class="btn btn-success" id="btnLinkJson" type="button">💾 Canlı JSON Bağla</button>
+      <button class="btn btn-light" id="btnToggleView" type="button">📊 Excel / Kart</button>
+      <button class="btn btn-success" id="btnLinkJson" type="button">💾 Canlı JSON</button>
       <button class="btn btn-light" id="btnExportJson" type="button">⬇️ JSON İndir</button>
       <label class="btn btn-light" for="importJsonInput" style="cursor:pointer;">⬆️ JSON Yükle</label>
       <input type="file" id="importJsonInput" accept="application/json,.json" style="display:none;" />
-      <button class="btn btn-light" id="btnExportCsv" type="button">📑 Excel CSV</button>
+      <button class="btn btn-light" id="btnExportCsv" type="button">📑 CSV</button>
     </div>
   </header>
 
@@ -236,7 +261,7 @@
         <label style="margin-right:12px; cursor:pointer;">
           <input type="checkbox" id="autoSpeakToggle" checked /> Her girişte sesli oku
         </label>
-        <span class="badge badge-warn" id="jsonFileBadge">JSON dosyası bağlı değil (yalnızca tarayıcı kaydı)</span>
+        <span class="badge badge-warn" id="jsonFileBadge">JSON dosyası bağlı değil</span>
       </div>
     </div>
 
@@ -395,7 +420,7 @@
       <div class="card">
         <h3>24 Ayar Gram Altın Takibi</h3>
         <p style="font-size:0.88rem; color:var(--muted);">
-          Tarayıcı güvenlik kuralları (CORS) nedeniyle <strong>haremaltin.com</strong> fiyatı doğrudan çekilemeyebilir. Aşağıdan canlı kontrolü deneyebilir veya güncel gram fiyatını manuel kaydedebilirsiniz.
+          Tarayıcı güvenlik kuralları (CORS) nedeniyle <strong>haremaltin.com</strong> fiyatı doğrudan çekilemeyebilir. Aşağıdan güncel gram fiyatını manuel kaydedebilirsiniz.
         </p>
         <div class="form-row">
           <div class="field">
@@ -414,13 +439,22 @@
     </section>
   </div>
 
+  <!-- Firebase Gerçek Zamanlı Veritabanı (Compat SDK) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
   <script>
     const STORAGE_KEY = "ev_butcesi_v2_data";
     const IDB_NAME = "EvButcesiDB";
     const IDB_STORE = "state";
+    const FB_URL = "https://kombi-kontrol-c8a0e-default-rtdb.europe-west1.firebasedatabase.app";
+    const FB_NODE = "ev_butcesi";
+
     let fileHandle = null;
     let barChartInstance = null;
     let pieChartInstance = null;
+    let fbRef = null;
+    let isApplyingRemote = false;
 
     const DEFAULT_STATE = {
       viewMode: "excel",
@@ -455,9 +489,49 @@
 
     let state = loadFromLocalStorage();
 
+    function setSyncBadge(text, cls = "") {
+      const el = document.getElementById("syncBadge");
+      if (!el) return;
+      el.textContent = text;
+      el.className = "sync-badge" + (cls ? " " + cls : "");
+    }
+
+    function initFirebase() {
+      try {
+        const app = firebase.initializeApp({ databaseURL: FB_URL }, "evButcesiApp");
+        fbRef = app.database().ref(FB_NODE);
+        fbRef.on("value", (snapshot) => {
+          const data = snapshot.val();
+          setSyncBadge("Bulut: Canlı Eşitlendi", "on");
+          if (!data) return;
+
+          isApplyingRemote = true;
+          state = {
+            ...DEFAULT_STATE,
+            ...data,
+            incomeItems: Array.isArray(data.incomeItems) ? data.incomeItems : DEFAULT_STATE.incomeItems,
+            expenseItems: Array.isArray(data.expenseItems) ? data.expenseItems : DEFAULT_STATE.expenseItems,
+            incomes: Array.isArray(data.incomes) ? data.incomes : [],
+            expenses: Array.isArray(data.expenses) ? data.expenses : [],
+            debts: Array.isArray(data.debts) ? data.debts : DEFAULT_STATE.debts
+          };
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          saveToIndexedDB(state);
+          document.getElementById("autoSpeakToggle").checked = !!state.autoSpeak;
+          renderAll();
+          isApplyingRemote = false;
+        }, (err) => {
+          setSyncBadge("Bulut Hatası", "err");
+          console.error("Firebase okuma hatası:", err);
+        });
+      } catch (err) {
+        setSyncBadge("Bulut Hatası", "err");
+        console.error("Firebase başlatma hatası:", err);
+      }
+    }
+
     function todayISO() {
-      const d = new Date();
-      return d.toISOString().slice(0, 10);
+      return new Date().toISOString().slice(0, 10);
     }
     function formatTL(val) {
       const n = Number(val) || 0;
@@ -517,6 +591,16 @@
       } catch (e) { console.warn("localStorage yazma hatası:", e); }
       saveToIndexedDB(state);
       await writeToLinkedJsonFile(state);
+
+      if (fbRef && !isApplyingRemote) {
+        fbRef.set(state).then(() => {
+          setSyncBadge("Bulut: Canlı Eşitlendi", "on");
+        }).catch((err) => {
+          setSyncBadge("Bulut Hatası", "err");
+          console.error("Firebase yazma hatası:", err);
+        });
+      }
+
       const t = new Date(state.lastSaved).toLocaleTimeString("tr-TR");
       document.getElementById("lastSavedText").textContent = `Son kayıt: ${t} (${reason || "güncelleme"})`;
     }
@@ -551,11 +635,8 @@
       document.getElementById("kpiDebt").textContent = formatTL(debt);
 
       const alertEl = document.getElementById("lowBalanceAlert");
-      if (bal <= 10000 && (inc > 0 || exp > 0)) {
-        alertEl.classList.add("show");
-      } else {
-        alertEl.classList.remove("show");
-      }
+      if (bal <= 10000 && (inc > 0 || exp > 0)) alertEl.classList.add("show");
+      else alertEl.classList.remove("show");
 
       renderTransactions("incomeListContainer", state.incomes, "income");
       renderTransactions("expenseListContainer", state.expenses, "expense");
@@ -753,7 +834,6 @@
       renderAll();
     };
 
-    // Event bindings
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
@@ -841,7 +921,6 @@
       speak(`Toplam gelir ${inc.toFixed(0)} lira. Toplam gider ${exp.toFixed(0)} lira. Kalan bütçe ${bal.toFixed(0)} lira. Toplam kalan taksitli borç ${debt.toFixed(0)} lira.`);
     });
 
-    // Canlı JSON dosya bağlantısı (Chrome File System Access API)
     document.getElementById("btnLinkJson").addEventListener("click", async () => {
       if (!("showSaveFilePicker" in window)) {
         alert("Bu tarayıcı canlı dosya bağlantısını desteklemiyor. 'JSON İndir' butonunu kullanabilirsiniz.");
@@ -896,7 +975,6 @@
       a.click();
     });
 
-    // Sesli Komut (Web Speech API)
     document.getElementById("btnVoiceCmd").addEventListener("click", () => {
       const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SpeechRec) {
@@ -940,9 +1018,7 @@
 
     document.getElementById("autoSpeakToggle").checked = !!state.autoSpeak;
     renderAll();
+    initFirebase();
   </script>
 </body>
 </html>
-```[cite: 1]
-
-İsterseniz bu kodu doğrudan kağıda yazdırmak yerine **Ctrl+P** ile sayfa çıktısı alabilir ya da tarayıcıdan açtığınızda sayfanın içindeki tabloları yazdırabilirsiniz. Aklınızda belirli bir düzenleme var mı?
