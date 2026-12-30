@@ -280,6 +280,51 @@
       margin-bottom: 10px;
       align-items: center;
     }
+
+    /* Akordeon listeler */
+    .entry-accordion {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 10px;
+      overflow: hidden;
+      background: #fafbfc;
+    }
+    .entry-accordion-btn {
+      width: 100%;
+      background: #f1f3f4;
+      border: none;
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 0.88rem;
+      color: var(--text);
+      text-align: left;
+    }
+    .entry-accordion-btn:hover { background: #e8f0fe; }
+    .entry-accordion-body {
+      display: none;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .entry-accordion.open .entry-accordion-body { display: block; }
+    .latest-entry-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .latest-entry-box.expense { border-color: #f28b82; background: #fff8f7; }
+    .latest-entry-box.income { border-color: #81c995; background: #f4fbf6; }
+    .latest-entry-box.debt { border-color: #8ab4f8; background: #f4f8ff; }
   </style>
 </head>
 <body>
@@ -541,8 +586,13 @@
     let fbRef = null;
     let isApplyingRemote = false;
 
-    const TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+    const accordionState = {
+      income: false,
+      expense: false,
+      debt: false
+    };
 
+    const TR_MONTHS = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
     const DEFAULT_PERSONS = ["Kadir", "Nuriye", "Dilara", "İlayda", "Açelya", "Elif", "Ortak"];
 
     const DEFAULT_STATE = {
@@ -602,7 +652,6 @@
       return String(s ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
     }
 
-    // Firebase'de hem eski Array hem yeni Object (push() key) formatını güvenle diziye çevirir
     function normalizeList(val) {
       if (!val) return [];
       if (Array.isArray(val)) return val.filter(Boolean).map((item, idx) => ({ ...item, id: item.id || String(idx) }));
@@ -675,7 +724,6 @@
       }
     }
 
-    // Sadece değişen meta alanlarını günceller (listeleri ezmez)
     async function saveMeta(reason) {
       state.lastSaved = new Date().toISOString();
       saveLocal();
@@ -766,9 +814,9 @@
       const curExps = curExpsAll.filter(r => expFilter === "ALL" || (r.person || "Ortak") === expFilter);
 
       renderPersonSummary("currentMonthPersonSummary", curExpsAll);
-      renderTransactions("incomeListContainer", curIncs, "income");
-      renderTransactions("expenseListContainer", curExps, "expense");
-      renderDebts();
+      renderEntryAccordion("incomeListContainer", curIncs, "income");
+      renderEntryAccordion("expenseListContainer", curExps, "expense");
+      renderDebtAccordion();
       renderGold();
       renderReports();
       renderArchive();
@@ -793,19 +841,14 @@
       el.innerHTML = keys.map(p => `<div class="person-pill">${escapeHtml(p)}: <strong>${formatTL(totals[p])}</strong></div>`).join("");
     }
 
-    function renderTransactions(containerId, list, type) {
-      const el = document.getElementById(containerId);
-      if (!list.length) {
-        el.innerHTML = "<p style='color:var(--muted);'>Bu filtreye ait bu ay kayıt bulunmuyor.</p>";
-        return;
-      }
+    function buildTransactionsMarkup(list, type) {
       if (state.viewMode === "excel") {
-        el.innerHTML = `
+        return `
           <div style="overflow-x:auto;">
             <table>
               <thead><tr><th>Tarih</th><th>Kişi</th><th>Kalem</th><th>Not</th><th class="num">Tutar</th><th>İşlem</th></tr></thead>
               <tbody>
-                ${list.slice().reverse().map(r => `
+                ${list.map(r => `
                   <tr>
                     <td>${escapeHtml(r.date)}</td>
                     <td><span class="badge-person">${escapeHtml(r.person || "Ortak")}</span></td>
@@ -818,26 +861,75 @@
               </tbody>
             </table>
           </div>`;
-      } else {
-        el.innerHTML = `<div class="cards-grid">${list.slice().reverse().map(r => `
-          <div class="item-card">
-            <h4>${escapeHtml(r.item)}</h4>
-            <div class="meta">${escapeHtml(r.date)} • <span class="badge-person">${escapeHtml(r.person || "Ortak")}</span> ${r.note ? " • " + escapeHtml(r.note) : ""}</div>
-            <div style="font-size:1.1rem; font-weight:700; margin-bottom:8px;">${formatTL(r.amount)}</div>
-            <button class="btn btn-outline" onclick="deleteEntry('${type}','${escapeHtml(r.id)}')">Sil</button>
-          </div>`).join("")}</div>`;
       }
+      return `<div class="cards-grid">${list.map(r => `
+        <div class="item-card">
+          <h4>${escapeHtml(r.item)}</h4>
+          <div class="meta">${escapeHtml(r.date)} • <span class="badge-person">${escapeHtml(r.person || "Ortak")}</span> ${r.note ? " • " + escapeHtml(r.note) : ""}</div>
+          <div style="font-size:1.1rem; font-weight:700; margin-bottom:8px;">${formatTL(r.amount)}</div>
+          <button class="btn btn-outline" onclick="deleteEntry('${type}','${escapeHtml(r.id)}')">Sil</button>
+        </div>`).join("")}</div>`;
     }
 
-    function renderDebts() {
-      const el = document.getElementById("debtListContainer");
+    // Gelirler & Giderler: En son kayıt üstte görünür, öncekiler akordeon içinde
+    function renderEntryAccordion(containerId, list, type) {
+      const el = document.getElementById(containerId);
+      const isExpense = type === "expense";
+      const labelTitle = isExpense ? "EN SON YAPILAN GİDER" : "EN SON GELİR";
+      const accordionLabel = isExpense ? "Önceki Harcamaları Göster" : "Önceki Gelirleri Göster";
+      const amountColor = isExpense ? "var(--danger)" : "var(--success)";
+
+      if (!list.length) {
+        el.innerHTML = `<p style='color:var(--muted);'>Bu filtreye ait bu ay ${isExpense ? "gider" : "gelir"} kaydı bulunmuyor.</p>`;
+        return;
+      }
+
+      const reversed = list.slice().reverse();
+      const latest = reversed[0];
+      const older = reversed.slice(1);
+      const isOpen = !!accordionState[type];
+
+      const latestHtml = `
+        <div class="latest-entry-box ${type}">
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:${amountColor}; margin-bottom:2px;">${labelTitle}</div>
+            <div style="font-size:1rem; font-weight:700;">${escapeHtml(latest.item)} — <span style="color:${amountColor};">${formatTL(latest.amount)}</span></div>
+            <div style="font-size:0.83rem; color:var(--muted);">
+              ${escapeHtml(latest.date)} • <span class="badge-person">${escapeHtml(latest.person || "Ortak")}</span>${latest.note ? " • " + escapeHtml(latest.note) : ""}
+            </div>
+          </div>
+          <button class="btn btn-outline" onclick="deleteEntry('${type}','${escapeHtml(latest.id)}')">Sil</button>
+        </div>
+      `;
+
+      if (!older.length) {
+        el.innerHTML = latestHtml;
+        return;
+      }
+
+      const accordionHtml = `
+        <div class="entry-accordion ${isOpen ? "open" : ""}" id="accBox-${type}">
+          <button type="button" class="entry-accordion-btn" onclick="toggleAccordion('${type}')">
+            <span>📂 ${accordionLabel} (${older.length} kayıt)</span>
+            <span id="accArrow-${type}">${isOpen ? "▲ Kapat" : "▼ Aç"}</span>
+          </button>
+          <div class="entry-accordion-body">
+            ${buildTransactionsMarkup(older, type)}
+          </div>
+        </div>
+      `;
+
+      el.innerHTML = latestHtml + accordionHtml;
+    }
+
+    function buildDebtsMarkup(list) {
       if (state.viewMode === "excel") {
-        el.innerHTML = `
+        return `
           <div style="overflow-x:auto;">
             <table>
               <thead><tr><th>Borç Adı</th><th class="num">Ana Borç</th><th class="num">Kalan Borç</th><th>Taksit (Ödenen/Toplam)</th><th>İşlem</th></tr></thead>
               <tbody>
-                ${state.debts.map(d => `
+                ${list.map(d => `
                   <tr>
                     <td>${escapeHtml(d.name)}</td>
                     <td class="num">${formatTL(d.total)}</td>
@@ -852,17 +944,71 @@
               </tbody>
             </table>
           </div>`;
-      } else {
-        el.innerHTML = `<div class="cards-grid">${state.debts.map(d => `
-          <div class="item-card">
-            <h4>${escapeHtml(d.name)}</h4>
-            <div class="meta">Ana Borç: ${formatTL(d.total)} • Taksit: ${d.paidCount}/${d.installments}</div>
-            <div style="font-size:1.1rem; font-weight:700; margin-bottom:8px;">Kalan: ${formatTL(d.remaining)}</div>
-            <button class="btn btn-primary" onclick="payDebtPrompt('${escapeHtml(d.id)}')">Taksit Öde</button>
-            <button class="btn btn-outline" onclick="deleteDebt('${escapeHtml(d.id)}')">Sil</button>
-          </div>`).join("")}</div>`;
       }
+      return `<div class="cards-grid">${list.map(d => `
+        <div class="item-card">
+          <h4>${escapeHtml(d.name)}</h4>
+          <div class="meta">Ana Borç: ${formatTL(d.total)} • Taksit: ${d.paidCount}/${d.installments}</div>
+          <div style="font-size:1.1rem; font-weight:700; margin-bottom:8px;">Kalan: ${formatTL(d.remaining)}</div>
+          <button class="btn btn-primary" onclick="payDebtPrompt('${escapeHtml(d.id)}')">Taksit Öde</button>
+          <button class="btn btn-outline" onclick="deleteDebt('${escapeHtml(d.id)}')">Sil</button>
+        </div>`).join("")}</div>`;
     }
+
+    // Taksitli Borçlar: İlk/öncelikli borç üstte, diğerleri akordeon içinde
+    function renderDebtAccordion() {
+      const el = document.getElementById("debtListContainer");
+      const list = state.debts || [];
+      if (!list.length) {
+        el.innerHTML = "<p style='color:var(--muted);'>Kayıtlı taksitli borç bulunmuyor.</p>";
+        return;
+      }
+
+      const primary = list[0];
+      const rest = list.slice(1);
+      const isOpen = !!accordionState.debt;
+
+      const latestHtml = `
+        <div class="latest-entry-box debt">
+          <div>
+            <div style="font-size:0.78rem; font-weight:700; color:var(--primary-dark); margin-bottom:2px;">AKTİF TAKSİTLİ BORÇ</div>
+            <div style="font-size:1rem; font-weight:700;">${escapeHtml(primary.name)} — Kalan: <span style="color:var(--primary-dark);">${formatTL(primary.remaining)}</span></div>
+            <div style="font-size:0.83rem; color:var(--muted);">Ana Borç: ${formatTL(primary.total)} • Taksit: ${primary.paidCount} / ${primary.installments}</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="payDebtPrompt('${escapeHtml(primary.id)}')">Taksit Öde</button>
+            <button class="btn btn-outline" onclick="deleteDebt('${escapeHtml(primary.id)}')">Sil</button>
+          </div>
+        </div>
+      `;
+
+      if (!rest.length) {
+        el.innerHTML = latestHtml;
+        return;
+      }
+
+      const accordionHtml = `
+        <div class="entry-accordion ${isOpen ? "open" : ""}" id="accBox-debt">
+          <button type="button" class="entry-accordion-btn" onclick="toggleAccordion('debt')">
+            <span>📂 Diğer Taksitli Borçları Göster (${rest.length} kayıt)</span>
+            <span id="accArrow-debt">${isOpen ? "▲ Kapat" : "▼ Aç"}</span>
+          </button>
+          <div class="entry-accordion-body">
+            ${buildDebtsMarkup(rest)}
+          </div>
+        </div>
+      `;
+
+      el.innerHTML = latestHtml + accordionHtml;
+    }
+
+    window.toggleAccordion = function(type) {
+      accordionState[type] = !accordionState[type];
+      const box = document.getElementById("accBox-" + type);
+      const arrow = document.getElementById("accArrow-" + type);
+      if (box) box.classList.toggle("open", accordionState[type]);
+      if (arrow) arrow.textContent = accordionState[type] ? "▲ Kapat" : "▼ Aç";
+    };
 
     function renderArchive() {
       const container = document.getElementById("archiveContainer");
@@ -983,7 +1129,6 @@
       });
     }
 
-    // ÇAKIŞMASIZ PUSH() İLE KAYIT EKLEME
     async function addIncome(item, amount, note, person) {
       if (!amount || amount <= 0) return;
       const entry = {
@@ -1053,7 +1198,6 @@
     window.deleteEntry = async function(type, id) {
       const node = type === "income" ? "incomes" : "expenses";
       if (fbRef) {
-        // Eski dizi (index) kayıtlarını da güvenli silmek için önce ID ile ara
         const list = type === "income" ? state.incomes : state.expenses;
         const idx = list.findIndex(r => String(r.id) === String(id));
         await fbRef.child(node).child(id).remove();
@@ -1091,7 +1235,6 @@
       }
     };
 
-    // Event bindings
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
