@@ -75,6 +75,19 @@
       --excel-header: #e8f0fe;
     }
     * { box-sizing: border-box; }
+      <div id="splashScreen">
+    <img src="https://kadiruzun6767-ctrl.github.io/uzun-otomasyon/uzun-otomasyon-logo.png" alt="Uzun Otomasyon Logo" />
+    <h2>UZUN OTOMASYON</h2>
+    <p>Ev Bütçesi Uygulaması</p>
+  </div>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        const s = document.getElementById("splashScreen");
+        if (s) s.classList.add("hide");
+      }, 2000);
+    });
+  </script>
     body {
       margin: 0;
       font-family: 'Segoe UI', Roboto, Arial, sans-serif;
