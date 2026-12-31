@@ -16,50 +16,6 @@
     }
   </script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  /* Açılış Ekranı (Logo + Uzun Otomasyon) */
-#splashScreen {
-  position: fixed;
-  inset: 0;
-  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-  color: #ffffff;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  z-index: 99999;
-  transition: opacity 0.6s ease, visibility 0.6s ease;
-}
-#splashScreen.hide {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-#splashScreen img {
-  width: 110px;
-  height: 110px;
-  object-fit: contain;
-  margin-bottom: 14px;
-  border-radius: 16px;
-  animation: fadeInScale 1s ease;
-}
-#splashScreen h2 {
-  margin: 0;
-  font-size: 1.8rem;
-  letter-spacing: 3px;
-  font-weight: 800;
-  text-transform: uppercase;
-  animation: fadeInScale 1s ease;
-}
-#splashScreen p {
-  margin: 8px 0 0;
-  font-size: 0.95rem;
-  color: #93c5fd;
-  letter-spacing: 1px;
-}
-@keyframes fadeInScale {
-  from { opacity: 0; transform: scale(0.9); }
-  to { opacity: 1; transform: scale(1); }
-}
   <style>
     :root {
       --bg: #f4f6f9;
@@ -75,19 +31,52 @@
       --excel-header: #e8f0fe;
     }
     * { box-sizing: border-box; }
-      <div id="splashScreen">
-    <img src="https://kadiruzun6767-ctrl.github.io/uzun-otomasyon/uzun-otomasyon-logo.png" alt="Uzun Otomasyon Logo" />
-    <h2>UZUN OTOMASYON</h2>
-    <p>Ev Bütçesi Uygulaması</p>
-  </div>
-  <script>
-    window.addEventListener("load", () => {
-      setTimeout(() => {
-        const s = document.getElementById("splashScreen");
-        if (s) s.classList.add("hide");
-      }, 2000);
-    });
-  </script>
+
+    /* Açılış Ekranı (Logo + Uzun Otomasyon) */
+    #splashScreen {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 99999;
+      transition: opacity 0.6s ease, visibility 0.6s ease;
+    }
+    #splashScreen.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    #splashScreen img {
+      width: 110px;
+      height: 110px;
+      object-fit: contain;
+      margin-bottom: 14px;
+      border-radius: 16px;
+      animation: fadeInScale 1s ease;
+    }
+    #splashScreen h2 {
+      margin: 0;
+      font-size: 1.8rem;
+      letter-spacing: 3px;
+      font-weight: 800;
+      text-transform: uppercase;
+      animation: fadeInScale 1s ease;
+    }
+    #splashScreen p {
+      margin: 8px 0 0;
+      font-size: 0.95rem;
+      color: #93c5fd;
+      letter-spacing: 1px;
+    }
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
     body {
       margin: 0;
       font-family: 'Segoe UI', Roboto, Arial, sans-serif;
@@ -410,6 +399,20 @@
   </style>
 </head>
 <body>
+  <div id="splashScreen">
+    <img src="https://kadiruzun6767-ctrl.github.io/uzun-otomasyon/uzun-otomasyon-logo.png" alt="Uzun Otomasyon Logo" />
+    <h2>UZUN OTOMASYON</h2>
+    <p>Ev Bütçesi Uygulaması</p>
+  </div>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        const s = document.getElementById("splashScreen");
+        if (s) s.classList.add("hide");
+      }, 2000);
+    });
+  </script>
+
   <header>
     <h1>
       <span>Ev Bütçesi — Sesli & Bulut</span>
@@ -698,7 +701,7 @@
       </div>
     </div>
   </div>
-<!-- BURADAN 2. PARÇA -->
+
   <!-- Firebase Gerçek Zamanlı Veritabanı (Compat SDK) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
