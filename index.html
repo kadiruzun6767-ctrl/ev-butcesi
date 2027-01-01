@@ -365,8 +365,28 @@
       border-radius: 8px;
       padding: 6px 10px;
       font-size: 0.84rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
     .person-pill strong { color: var(--primary-dark); }
+    .person-del-btn {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      font-size: 0.8rem;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      padding: 0;
+    }
+    .person-del-btn:hover { background: #fecaca; }
     .filter-row {
       display: flex;
       flex-wrap: wrap;
@@ -566,6 +586,12 @@
             <input type="text" id="newPersonName" placeholder="Örn: Misafir" />
           </div>
           <button class="btn btn-outline" id="btnNewPerson" type="button">+ Kişi Ekle</button>
+        </div>
+        <div style="margin-top:8px;">
+          <div style="font-size:0.82rem; color:var(--muted); font-weight:600; margin-bottom:6px;">
+            Kayıtlı Kişiler (Çıkarmak için × butonuna basın):
+          </div>
+          <div class="person-pills" id="managePersonsList"></div>
         </div>
       </div>
 
@@ -997,6 +1023,29 @@
       checkBillReminders();
     };
 
+    window.removePerson = async function(name) {
+      if (state.persons.length <= 1) {
+        alert("Listede en az 1 kişi kalmalıdır!");
+        return;
+      }
+      if (!confirm(`"${name}" kişisini listeden çıkarmak istiyor musunuz?\n(Geçmiş gelir/gider kayıtları silinmez.)`)) return;
+      state.persons = state.persons.filter(p => p !== name);
+      await saveMeta("kişi çıkarıldı");
+      renderAll();
+      if (state.autoSpeak) speak(`${name} kişi listesinden çıkarıldı.`);
+    };
+
+    function renderManagePersons() {
+      const container = document.getElementById("managePersonsList");
+      if (!container) return;
+      container.innerHTML = state.persons.map(p => `
+        <div class="person-pill">
+          <span>${escapeHtml(p)}</span>
+          <button type="button" class="person-del-btn" title="${escapeHtml(p)} kişisini çıkar" onclick="removePerson('${escapeHtml(p).replace(/'/g, "\\'")}')">×</button>
+        </div>
+      `).join("");
+    }
+
     function populateSelects() {
       const pOpts = state.persons.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
       const prevIncP = document.getElementById("incomePerson").value;
@@ -1011,8 +1060,8 @@
       const prevExpF = document.getElementById("expenseFilterPerson").value || "ALL";
       document.getElementById("incomeFilterPerson").innerHTML = filterOpts;
       document.getElementById("expenseFilterPerson").innerHTML = filterOpts;
-      document.getElementById("incomeFilterPerson").value = prevIncF;
-      document.getElementById("expenseFilterPerson").value = prevExpF;
+      document.getElementById("incomeFilterPerson").value = (prevIncF === "ALL" || state.persons.includes(prevIncF)) ? prevIncF : "ALL";
+      document.getElementById("expenseFilterPerson").value = (prevExpF === "ALL" || state.persons.includes(prevExpF)) ? prevExpF : "ALL";
 
       document.getElementById("incomeSelect").innerHTML = state.incomeItems.map(i => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("");
       document.getElementById("expenseSelect").innerHTML = state.expenseItems.map(i => `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`).join("");
@@ -1035,6 +1084,7 @@
     function renderAll() {
       document.getElementById("activeMonthLabel").textContent = formatMonthLabel(currentMonthKey());
       populateSelects();
+      renderManagePersons();
 
       const { inc, exp, bal, debt } = getCurrentMonthTotals();
       document.getElementById("kpiIncome").textContent = formatTL(inc);
@@ -1487,10 +1537,15 @@
     document.getElementById("btnNewPerson").addEventListener("click", async () => {
       const name = document.getElementById("newPersonName").value.trim();
       if (!name) return;
-      if (!state.persons.includes(name)) state.persons.push(name);
-      document.getElementById("newPersonName").value = "";
-      await saveMeta("kişi eklendi");
-      renderAll();
+      if (!state.persons.includes(name)) {
+        state.persons.push(name);
+        document.getElementById("newPersonName").value = "";
+        await saveMeta("kişi eklendi");
+        renderAll();
+        if (state.autoSpeak) speak(`${name} kişi listesine eklendi.`);
+      } else {
+        alert("Bu isim zaten listede var.");
+      }
     });
 
     document.getElementById("btnNewDebt").addEventListener("click", async () => {
